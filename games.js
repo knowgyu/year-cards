@@ -1,9 +1,6 @@
 "use strict";
 /* ───────── 인생 그래프 ───────── */
 const LINE = ["#ffe35c", "#7fd6ff", "#ff9db5", "#8df0b5", "#ffab5c", "#d3b8ff", "#fffaf8", "#c5d94e"];
-const HIGH = ["사람", "여행", "일", "해냈다", "쉼", "사랑", "가족", "취미", "돈", "그냥 좋았음"];
-const LOW = ["일", "지침", "건강", "관계", "이별", "돈", "외로움", "걱정", "그냥 힘듦", "비밀"];
-const CALM = ["평온", "무난", "바쁨", "심심", "안정", "버팀"];
 const BOX = { l: 34, r: 34, t: 26, b: 40 };
 const gx = (m, W) => BOX.l + m * (W - BOX.l - BOX.r) / 11, gy = (v, H) => BOX.t + (100 - v) * (H - BOX.t - BOX.b) / 100;
 const slopes = v => v.map((_, i) => { if (!i || i === 11) return i ? v[11] - v[10] : v[1] - v[0]; const a = v[i] - v[i - 1], b = v[i + 1] - v[i]; return a * b <= 0 ? 0 : 2 * a * b / (a + b); }); // 봉우리를 넘지 않는 매끈한 곡선
@@ -80,21 +77,33 @@ function gdraw() {
   $("#ok").onclick = () => { tick(1200, .09); go("gtalk"); };
 }
 
-function gtalk() {
-  const many = G.names.length > 1, me = G.lines[G.turn], { hi, lo, calm } = ends(me.v), last = G.turn === G.names.length - 1, kind = gtype(me.v);
+function gtalk(replay = true) {
+  const many = G.names.length > 1, me = G.lines[G.turn], { hi, lo, calm } = ends(me.v), last = G.turn === G.names.length - 1, kind = gtype(me.v), X = me.x ||= {};
   $("#where").innerHTML = many ? pips(G.turn + 1, G.names.length) : "";
-  const ask = (key, head, list) => `<fieldset><legend class="q">${head}</legend><div class="chips" data-k="${key}">${list.map(t => `<button aria-pressed="${me[key].includes(t)}">${t}</button>`).join("")}</div></fieldset>`;
+  const words = k => k === "hi" ? me.hi : k === "lo" ? me.lo : X[k], open = me.more ||= {};
+  const ask = (k, head, list) => { const mine = words(k), all = [...new Set([...list, ...mine])], show = open[k] ? all : all.filter((t, i) => i < 11 || mine.includes(t));
+    return `<fieldset><legend class="q">${head}</legend><div class="chips" data-k="${k}">${show.map(t => `<button aria-pressed="${mine.includes(t)}">${esc(t)}</button>`).join("")}${open[k] ? "" : `<button class="plus" data-do="more">더 보기</button>`}<button class="plus" data-do="own">직접 쓰기</button></div></fieldset>`; };
+  const extra = Object.keys(X).map(Number).sort((a, b) => a - b);
   app.innerHTML = `<div class="top"><div><div class="q">${many ? `${esc(G.names[G.turn])}의 한 해` : "나의 한 해"}는 <em>${kind[0]}</em></div><div class="sub">${kind[1]}</div></div><div class="row"><button class="quiet" id="redo">다시 그리기</button><button class="ghost" id="play">다시 듣기</button></div></div>
-    <div class="graph short" id="g"><svg aria-hidden="true"></svg></div>
-    <div class="asks">${calm ? ask("hi", "잔잔한 한 해였네요. 한마디로 하면?", CALM) : ask("hi", `${hi + 1}월이 가장 높네요. 뭐가 좋았어요?`, HIGH) + ask("lo", `${lo + 1}월이 가장 낮네요. 무슨 일이었어요?`, LOW)}</div>
+    <div class="graph short tap" id="g"><svg></svg></div><p class="tip">이야기하고 싶은 달이 더 있으면 그래프에서 눌러보세요.</p>
+    <div class="asks">${calm ? ask("hi", "잔잔한 한 해였네요. 한마디로 하면?", CALM) : ask("hi", `${hi + 1}월이 가장 높네요. 뭐가 좋았어요?`, HIGH) + ask("lo", `${lo + 1}월이 가장 낮네요. 무슨 일이었어요?`, LOW)}${extra.map(m => ask(m, `${m + 1}월에는요?`, me.v[m] >= 50 ? HIGH : LOW)).join("")}</div>
     <div class="row last"><button class="main" id="next">${last ? "한 해 펼쳐보기" : `다음은 ${esc(G.names[G.turn + 1])}`}</button></div>`;
-  layout = () => gshow($("#g"), [me], calm ? [] : [[hi, me.v[hi]], [lo, me.v[lo]]], G.turn); layout();
-  const play = () => ride($("#g"), [me], G.turn); play(); $("#play").onclick = play;
-  app.querySelectorAll(".chips").forEach(c => c.onclick = e => {
-    const b = e.target.closest("button"); if (!b) return; const a = me[c.dataset.k], t = b.textContent, i = a.indexOf(t);
-    i < 0 ? a.push(t) : a.splice(i, 1); b.setAttribute("aria-pressed", i < 0); tick(); save();
+  layout = () => gshow($("#g"), [me], [...(calm ? [] : [hi, lo]), ...extra].map(m => [m, me.v[m]]), G.turn); layout();
+  const play = () => ride($("#g"), [me], G.turn); if (replay) play(); $("#play").onclick = play;
+  const again = () => { const y = app.scrollTop; save(); gtalk(false); app.scrollTop = y; };
+  $("#g").onclick = e => {
+    const r = $("#g").getBoundingClientRect(), m = Math.max(0, Math.min(11, Math.round((e.clientX - r.left - BOX.l) / (r.width - BOX.l - BOX.r) * 11)));
+    if (!calm && (m === hi || m === lo)) return; tone(note(me.v[m]), .3);
+    if (X[m]) delete X[m]; else X[m] = []; again();
+    if (X[m]) $(`[data-k="${m}"]`)?.scrollIntoView({ block: "center", behavior: motion ? "smooth" : "auto" });
+  };
+  app.querySelectorAll(".chips").forEach(c => c.onclick = async e => {
+    const b = e.target.closest("button"); if (!b) return; const k = c.dataset.k, a = words(k); tick();
+    if (b.dataset.do === "more") { open[k] = true; return again(); }
+    if (b.dataset.do === "own") { const t = await askText("한마디로 써보세요", "예: 첫 출근", 12); if (t && !a.includes(t)) { a.push(t); again(); } return; }
+    const t = b.textContent, i = a.indexOf(t); i < 0 ? a.push(t) : a.splice(i, 1); b.setAttribute("aria-pressed", i < 0); save();
   });
-  $("#redo").onclick = () => go("gdraw");
+  $("#redo").onclick = () => { me.hi = []; me.lo = []; me.x = {}; go("gdraw"); };
   $("#next").onclick = () => { tick(); if (last) go("gend"); else { G.turn++; go("gdraw"); } };
 }
 const shade = (c, i) => `<defs><linearGradient id="sh${i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity=".42"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs>`;
@@ -109,7 +118,8 @@ function gfacts() { // 여럿일 때 겹쳐 보고 찾은 이야기
   const top = f => [...Array(12).keys()].reduce((a, b) => f(b) > f(a) ? b : a), g = top(gap);
   return [`다 같이 가장 좋았던 달은 ${top(sum) + 1}월`, gap(g) < 15 ? "모두 비슷한 한 해를 보냈어요" : `가장 엇갈린 달은 ${g + 1}월`];
 }
-const gline = l => { const { hi, lo, calm } = ends(l.v), t = a => a.length ? ` ${a.join(", ")}` : ""; return calm ? [gtype(l.v)[0], ...(l.hi.length ? [l.hi.join(", ")] : [])] : [gtype(l.v)[0], `최고 ${hi + 1}월${t(l.hi)}`, `최저 ${lo + 1}월${t(l.lo)}`]; };
+const gline = l => [...gbase(l), ...Object.entries(l.x || {}).filter(([, a]) => a.length).map(([m, a]) => `${+m + 1}월 ${a.join(", ")}`)];
+const gbase = l => { const { hi, lo, calm } = ends(l.v), t = a => a.length ? ` ${a.join(", ")}` : ""; return calm ? [gtype(l.v)[0], ...(l.hi.length ? [l.hi.join(", ")] : [])] : [gtype(l.v)[0], `최고 ${hi + 1}월${t(l.hi)}`, `최저 ${lo + 1}월${t(l.lo)}`]; };
 function gend() {
   const many = G.names.length > 1, one = ends(G.lines[0].v);
   app.innerHTML = `<section class="end">${endHead()}${many ? `<p class="facts">${gfacts().join("<br>")}</p>` : ""}
@@ -122,7 +132,7 @@ function gend() {
 async function gpng() {
   const W = 1600, H = 720, pad = 60, many = G.names.length > 1, rows = Math.ceil(G.lines.length / 4), facts = gfacts();
   const top = 150 + facts.length * 42, c = document.createElement("canvas"), x = c.getContext("2d");
-  c.width = W; c.height = top + H + rows * 160 + 50;
+  c.width = W; const RH = 80 + 29 * Math.max(...G.lines.map(l => gline(l).length)); c.height = top + H + rows * RH + 40;
   backdrop(x, W, c.height);
   x.fillStyle = "#fffaf8"; x.font = '64px "Jua",sans-serif'; x.fillText(title(), pad, 116);
   x.font = '30px "Jua",sans-serif'; x.fillStyle = "#ffe35c"; facts.forEach((t, i) => x.fillText(t, pad, 168 + i * 42));
@@ -131,7 +141,7 @@ async function gpng() {
   x.fillStyle = "#f7c5cd"; x.font = '22px "IBM Plex Sans KR",sans-serif'; x.textAlign = "center"; for (let m = 0; m < 12; m++) x.fillText(`${m + 1}월`, gx(m, w), H - 6); x.textAlign = "left";
   x.lineWidth = 9; x.lineCap = "round"; G.lines.forEach((l, i) => { x.strokeStyle = LINE[i]; x.stroke(new Path2D(gpath(l.v, w, H))); }); x.restore();
   G.lines.forEach((l, i) => {
-    const X = pad + (i % 4) * 375, Y = top + H + 50 + (i / 4 | 0) * 160;
+    const X = pad + (i % 4) * 375, Y = top + H + 50 + (i / 4 | 0) * RH;
     x.fillStyle = LINE[i]; x.font = '30px "Jua",sans-serif'; x.fillText(many ? G.names[i] : "올해의 나", X, Y);
     x.fillStyle = "#fffaf8"; x.font = '21px "IBM Plex Sans KR",sans-serif'; gline(l).forEach((t, k) => x.fillText(t, X, Y + 32 + k * 29, 355));
   });
@@ -142,18 +152,20 @@ async function gpng() {
 const CUP = `<svg viewBox="0 0 120 130" class="cup" aria-hidden="true"><path d="M28 22H8c0 26 10 38 30 40M92 22h20c0 26-10 38-30 40" fill="none" stroke="#e0b91f" stroke-width="8"/><path d="M26 8h68c0 46-10 68-34 74C36 76 26 54 26 8z" fill="#ffe35c"/><path d="M60 82c24-6 34-28 34-74H76c0 40-4 62-16 74z" fill="#e0b91f"/><path d="M54 80h12v20H54z" fill="#e0b91f"/><path d="M36 98h48v10H36zM28 108h64v16H28z" fill="#fffaf8"/><path d="M60 24l5 11 12 1-9 8 3 12-11-6-11 6 3-12-9-8 12-1z" fill="#6b1730"/></svg>`;
 function nextAward() {
   const list = AWARDS[G.names.length > 1 ? "many" : "solo"]; let left = list.map((_, i) => i).filter(i => !G.used.includes(i));
-  if (!left.length) { G.used = G.log.map(l => l.a); left = list.map((_, i) => i).filter(i => !G.used.includes(i)); }
-  G.a = shuffle(left)[0]; G.used.push(G.a); G.six = shuffle(PHOTOS.keys()).slice(0, 6); G.open = false; go("award");
+  if (left.length < 3) { G.used = G.log.map(l => l.a); left = list.map((_, i) => i).filter(i => !G.used.includes(i)); }
+  G.opts = shuffle(left).slice(0, 3); G.a = null; G.six = shuffle(PHOTOS.keys()).slice(0, 12); go("award");
 }
-const award = a => AWARDS[G.names.length > 1 ? "many" : "solo"][a];
+const award = a => typeof a === "string" ? a : AWARDS[G.names.length > 1 ? "many" : "solo"][a];
+const winner = w => w < 0 ? "모두 다" : G.names[w];
 function awardScreen() {
   const many = G.names.length > 1;
   $("#where").innerHTML = pips(G.log.length + 1, G.rounds);
-  app.innerHTML = `<section class="center"><h2 class="step"></h2><div class="draw"><button class="flip prize" aria-label="상 뒤집기"><span class="back"></span><span class="face"><span>${CUP}<span class="q">${esc(award(G.a))}</span></span></span></button></div>
-    <div class="pick"></div><div class="row"></div></section>`;
+  app.innerHTML = `<section class="center"><h2 class="step"></h2><div class="draw awards">${G.opts.map((a, i) => `<button class="flip prize deck${[0, 2, 1][i]}" style="--i:${i}" aria-label="상 뒤집기"><span class="back"></span><span class="face"><span>${CUP}<span class="q">${esc(award(a))}</span></span></span></button>`).join("")}</div>
+    <div class="pick"></div><div class="row"><button class="ghost" id="own">상 직접 만들기</button></div></section>`;
   let busy = false;
+  const cards = [...app.querySelectorAll(".prize")];
   const pick = async (w, luck, b) => { // 룰렛은 이름 사이를 돌고, 직접 고르면 두구두구
-    if (busy) return; busy = true; const box = $(".pick"), names = [...box.children], from = b?.getBoundingClientRect(); app.querySelector(".center").classList.add("tense");
+    if (busy) return; busy = true; const box = $(".pick"), names = [...box.querySelectorAll(".name:not(.every)")], from = b?.getBoundingClientRect(); app.querySelector(".center").classList.add("tense");
     if (luck) {
       $(".step").textContent = "두구두구두구"; const all = names.length * (names.length > 4 ? 2 : 4) + w;
       for (let k = 0; k <= all && box.isConnected; k++) { names.forEach((x, i) => x.classList.toggle("lit", i === k % names.length)); tone(note((k % 11) * 10), .08, .1); await wait(motion ? 55 + (k / all) ** 4 * 330 : 30); }
@@ -162,35 +174,38 @@ function awardScreen() {
     if (!box.isConnected) return;
     G.log.push({ a: G.a, w }); go("won"); if (!many && from) growFrom($(".big"), from); cannons(); fanfare();
   };
-  const card = $(".prize"), show = () => {
-    card.classList.add("on"); card.setAttribute("aria-label", award(G.a));
+  const photos = () => G.six.map(p => `<button class="card" data-i="${p}"><img src="${small(p)}" alt="${esc(PHOTOS[p].alt)}"></button>`).join("");
+  const show = i => {
+    $(".draw").classList.add("one"); cards.forEach((c, j) => c.classList.toggle("out", j !== i)); cards[i].classList.add("on"); cards[i].setAttribute("aria-label", award(G.a));
     $(".step").textContent = many ? "하나, 둘, 셋! 동시에 가리켜요. 누가 받나요?" : "어울리는 사진을 눌러주세요";
-    $(".pick").innerHTML = many ? G.names.map((n, i) => `<button class="name" data-i="${i}">${esc(n)}</button>`).join("") : G.six.map(p => `<button class="card" data-i="${p}"><img src="${small(p)}" alt="${esc(PHOTOS[p].alt)}"></button>`).join("");
-    app.querySelector(".center>.row").innerHTML = `<button class="ghost" id="re">다른 상 뽑기</button>${many ? `<button class="ghost" id="luck">못 정하겠으면 룰렛</button>` : ""}`;
-    $("#re").onclick = () => { if (busy) return; tick(); nextAward(); };
-    if (many) $("#luck").onclick = () => pick(Math.random() * G.names.length | 0, true);
+    $(".pick").classList.toggle("photos", !many);
+    $(".pick").innerHTML = many ? G.names.map((n, i) => `<button class="name" data-i="${i}">${esc(n)}</button>`).join("") + `<button class="name every" data-i="-1">모두 다</button>` : photos();
+    app.querySelector(".center>.row").innerHTML = `<button class="ghost" id="re">다른 상 뽑기</button><button class="ghost" id="luck">${many ? "못 정하겠으면 룰렛" : "다른 사진 보기"}</button>`;
+    $("#re").onclick = () => { if (busy) return; G.used.push(G.a); tick(); nextAward(); };
+    $("#luck").onclick = () => { if (many) return pick(Math.random() * G.names.length | 0, true); if (busy) return; const seen = new Set(G.six); G.six = shuffle([...PHOTOS.keys()].filter(p => !seen.has(p))).slice(0, 12); save(); tick(900, .2); $(".pick").innerHTML = photos(); };
     $(".pick").onclick = e => { const b = e.target.closest("button"); if (b) pick(+b.dataset.i, false, b); };
   };
-  $(".step").textContent = "카드를 눌러 상을 뽑아주세요";
-  card.onclick = () => { if (!G.open) { G.open = true; tick(1200, .09); save(); show(); } };
-  if (G.open) show();
+  $(".step").textContent = "상 카드를 한 장 뒤집어 주세요";
+  cards.forEach((c, i) => c.onclick = () => { if (G.a === null) { G.a = G.opts[i]; G.used.push(G.a); tick(1200, .09); tone(520, .25, .08); save(); show(i); } });
+  $("#own").onclick = async () => { const t = await askText("어떤 상을 줄까요?", many ? "예: 올해의 총무상" : "예: 올해의 라면상", 18); if (t) { G.a = t; G.opts[1] = t; cards[1].querySelector(".q").textContent = t; tick(1200, .09); save(); show(1); } };
+  if (G.a !== null) show(Math.max(0, G.opts.indexOf(G.a)));
 }
 function fanfare() { [520, 660, 780, 1040].forEach((f, i) => setTimeout(() => tone(f, i === 3 ? .5 : .14), i * 120)); }
 function won() {
   const many = G.names.length > 1, l = G.log.at(-1), last = G.log.length >= G.rounds;
   $("#where").innerHTML = pips(G.log.length, G.rounds);
-  const wins = G.log.filter(x => x.w === l.w).length;
+  const wins = l.w < 0 ? 0 : G.log.filter(x => x.w === l.w || x.w < 0).length;
   app.innerHTML = `<div class="lights" aria-hidden="true"><i></i><i></i></div>
-    <section class="center"><h2>${esc(award(l.a))}</h2>${many ? `<button class="trophy" aria-label="축하하기">${CUP}</button><div class="winner">${[...G.names[l.w]].map((c, i) => `<span style="--i:${i}">${c === " " ? "&nbsp;" : esc(c)}</span>`).join("")}</div><p class="say">${wins > 1 ? `벌써 ${wins}관왕! ` : ""}수상 소감 한마디! 트로피를 누르면 축하가 터져요.</p>` : `<button class="trophy card big" aria-label="축하하기"><img src="${large(l.w)}" alt="${esc(PHOTOS[l.w].alt)}"></button>`}
+    <section class="center"><h2>${esc(award(l.a))}</h2>${many ? `<button class="trophy" aria-label="축하하기">${CUP}</button><div class="winner">${[...winner(l.w)].map((c, i) => `<span style="--i:${i}">${c === " " ? "&nbsp;" : esc(c)}</span>`).join("")}</div><p class="say">${wins > 1 ? `벌써 ${wins}관왕! ` : ""}수상 소감 한마디! 트로피를 누르면 축하가 터져요.</p>` : `<button class="trophy card big" aria-label="축하하기"><img src="${large(l.w)}" alt="${esc(PHOTOS[l.w].alt)}"></button>`}
     <div class="row">${last ? "" : `<button class="ghost" id="stop">여기서 끝내기</button>`}<button class="main" id="next">${last ? "시상식 결과 보기" : "다음 상"}</button></div></section>`;
   let claps = 0; $(".trophy").onclick = e => { const t = e.currentTarget; burstAt(t, 32, { power: 14 }); tone(note(++claps % 11 * 10), .2, .12); anim(t, [{ transform: "scale(.86) rotate(-5deg)" }, { transform: "scale(1.1) rotate(4deg)" }, { transform: "none" }], { duration: 300 }); };
   if (!last) $("#stop").onclick = () => go("aend");
   $("#next").onclick = () => { tick(); last ? go("aend") : nextAward(); };
 }
-const king = () => { const n = G.names.map((_, i) => G.log.filter(l => l.w === i).length), m = Math.max(...n); return m < 2 ? "오늘의 주인공들" : `최다 수상은 ${G.names.filter((_, i) => n[i] === m).map(esc).join(", ")}, ${m}관왕`; };
+const king = () => { const n = G.names.map((_, i) => G.log.filter(l => l.w === i || l.w < 0).length), m = Math.max(...n); return m < 2 ? "오늘의 주인공들" : `최다 수상은 ${G.names.filter((_, i) => n[i] === m).map(esc).join(", ")}, ${m}관왕`; };
 function aend() {
   const many = G.names.length > 1;
-  app.innerHTML = `<section class="end">${endHead()}${many ? `<p class="facts mid">${king()}</p>` : ""}<div class="strip ${many ? "cups" : ""}">${G.log.map((l, k) => many ? `<div class="won" style="--i:${k}">${CUP}<b class="q">${esc(G.names[l.w])}</b><span>${esc(award(l.a))}</span></div>`
+  app.innerHTML = `<section class="end">${endHead()}${many ? `<p class="facts mid">${king()}</p>` : ""}<div class="strip ${many ? "cups" : ""}">${G.log.map((l, k) => many ? `<div class="won" style="--i:${k}">${CUP}<b class="q">${esc(winner(l.w))}</b><span>${esc(award(l.a))}</span></div>`
     : `<div style="--i:${k}"><div class="card"><img src="${large(l.w)}" alt="${esc(PHOTOS[l.w].alt)}"></div><b class="cap">${esc(award(l.a))}</b></div>`).join("")}</div>${FOOT}</section>`;
-  endWire(() => sheet([{ cells: G.log.map(l => many ? { t: G.names[l.w], q: "", m: award(l.a) } : { p: l.w, q: "", m: award(l.a) }) }]));
+  endWire(() => sheet([{ cells: G.log.map(l => many ? { t: winner(l.w), q: "", m: award(l.a) } : { p: l.w, q: "", m: award(l.a) }) }]));
 }

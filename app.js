@@ -41,13 +41,18 @@ const GAMES = {
   graph: { name: "인생 그래프", line: "손가락으로 쓱, 열두 달 그리기", art: () => `<svg viewBox="0 0 240 150"><path d="M10 75H230" stroke="#2b0a14" stroke-opacity=".35" stroke-width="2" stroke-dasharray="5 7"/><path d="M12 96C40 96 42 40 70 40S100 122 130 122 160 22 188 22 210 60 228 56" fill="none" stroke="#6b1730" stroke-width="9" stroke-linecap="round" pathLength="1" class="trace"/>${face(82, "#ffe35c", "translate(188 26)")}${face(12, "#fffaf8", "translate(130 118)")}</svg>`,
     start: g => { Object.assign(g, { turn: 0, lines: [] }); go("gdraw"); } },
   award: { name: "올해의 시상식", line: "상을 뽑고, 주인공 정하기", art: () => CUP,
-    start: g => { Object.assign(g, { rounds: g.names.length > 1 ? 7 : 5, used: [], log: [] }); nextAward(); } }
+    start: g => { Object.assign(g, { rounds: g.names.length > 1 ? 7 : 5, used: [], log: [] }); nextAward(); } },
+  bal: { name: "이쪽저쪽", line: "둘 중 하나, 바로 누르기", art: () => `<span class="half l">집콕</span><span class="half r">외출</span>`,
+    start: g => { Object.assign(g, { rounds: 10, log: [], ord: shuffle(BALANCE.keys()) }); go("bal"); } },
+  talk: { name: "수다 뽑기", line: "손잡이 돌리고 바로 말하기", quick: true, art: () => machine(9), start: g => { Object.assign(g, { ord: shuffle(TALKS.keys()), n: 0, turns: [] }); go("talk"); } },
+  cookie: { name: "새해 포춘쿠키", line: "쿠키 깨고 새해 운세 보기", art: () => COOKIE,
+    start: g => { Object.assign(g, { turn: 0, log: [], ord: shuffle(FORTUNES.keys()) }); go("cookie"); } }
 };
 let naming = false;
 function home(arrive = true) {
   save(); G = null; layout = null; app.style.overflow = ""; $("#where").textContent = ""; $("#home").hidden = true;
   app.innerHTML = `<section class="hub"><h1>${YEAR}년, 어떻게 돌아볼까요?</h1>
-    <div class="games">${Object.entries(GAMES).map(([k, g]) => `<button class="game g-${k}" data-g="${k}">${S.games[k] ? `<span class="stamp">${/end$/.test(S.games[k].screen) ? "완료" : "하는 중"}</span>` : ""}<span class="art">${g.art()}</span><span class="gname">${g.name}</span><span>${g.line}</span></button>`).join("")}</div>
+    <div class="games">${Object.entries(GAMES).map(([k, g]) => `<button class="game g-${k}" data-g="${k}">${S.games[k] && !g.quick ? `<span class="stamp">${/end$/.test(S.games[k].screen) ? "완료" : "하는 중"}</span>` : ""}<span class="art">${g.art()}</span><span class="gname">${g.name}</span><span>${g.line}</span></button>`).join("")}</div>
     <div class="set"><span>함께하는 사람</span><span class="seg" id="n">${[1, 2, 3, 4, 5, 6, 7, 8].map(v => `<button data-v="${v}" aria-pressed="${v === S.n}">${v}</button>`).join("")}</span>
       <button class="quiet" id="nm" ${S.n < 2 || naming ? "hidden" : ""}>이름 넣기</button></div>
     ${S.n > 1 && naming ? `<div class="names">${Array.from({ length: S.n }, (_, i) => `<input id="name${i}" data-i="${i}" maxlength="8" placeholder="${i + 1}번" aria-label="${i + 1}번 이름" value="${esc(S.names[i] || "")}">`).join("")}</div>` : ""}
@@ -59,10 +64,10 @@ function home(arrive = true) {
   app.querySelectorAll(".names input").forEach(x => x.oninput = () => { S.names[x.dataset.i] = x.value; save(); });
   app.querySelectorAll(".game").forEach(b => b.onclick = () => {
     const k = b.dataset.g, old = S.games[k]; tick(1200, .09);
-    if (!old) return begin(k);
+    if (!old || GAMES[k].quick) return begin(k);
     const over = /end$/.test(old.screen);
     $("#rname").textContent = over ? "지난번 결과가 있어요" : "하던 놀이가 있어요"; $("#rgo").textContent = over ? "결과 보기" : "이어서 하기";
-    $("#rgo").onclick = () => { $("#again").close(); G = old; render(); };
+    $("#rgo").onclick = () => { $("#again").close(); G = old; try { render(); } catch { begin(k); } }; // 예전 판에서 저장한 놀이가 안 맞으면 새로 시작
     $("#rnew").onclick = () => { $("#again").close(); begin(k); };
     $("#again").showModal();
   });
@@ -72,29 +77,39 @@ function begin(k) { // 고르는 즉시 시작
   GAMES[k].start(G);
 }
 
-/* 질문 세 장 준비: 마지막 판은 새해 질문 */
+/* 직접 쓰기 창 */
+function askText(head, hint, max) {
+  return new Promise(ok => {
+    const d = $("#write"), t = $("#wtext"); $("#whead").textContent = head; t.placeholder = hint; t.maxLength = max; t.value = ""; let out = null;
+    $("#wform").onsubmit = e => { e.preventDefault(); out = t.value.trim() || null; d.close(); };
+    $("#wno").onclick = () => d.close(); d.onclose = () => ok(out); d.showModal(); t.focus();
+  });
+}
+
+/* 질문 다섯 장 준비: 마지막 판은 새해 질문 */
 function deal() {
   const last = G.r === G.rounds - 1, pickFrom = d => shuffle(DECKS[d].list.map((_, i) => `${d}-${i}`).filter(k => !G.used.includes(k)));
   const next = DECKS.length - 1;
-  G.opts = last ? pickFrom(next).slice(0, 3) : shuffle([...Array(next).keys()]).slice(0, 3).map(d => pickFrom(d)[0]);
+  if (last) G.opts = pickFrom(next).slice(0, 5); else { const one = [...Array(next).keys()].map(d => pickFrom(d)[0]), d = Math.random() * next | 0; G.opts = shuffle([...one, pickFrom(d).find(k => !one.includes(k))]); }
   G.q = null; go("draw");
 }
-const deckOf = k => DECKS[k.split("-")[0]], ask = k => deckOf(k).list[k.split("-")[1]];
+const own = k => k.startsWith("x:"), deckOf = k => own(k) ? { name: "직접" } : DECKS[k.split("-")[0]], ask = k => own(k) ? k.slice(2) : deckOf(k).list[k.split("-")[1]]; // x: 는 직접 쓴 질문
 
 function draw() {
   app.innerHTML = `<section class="center"><h2>${G.r === G.rounds - 1 ? "마지막 질문이에요" : "질문 카드를 한 장 뒤집어 주세요"}</h2>
     <div class="draw">${G.opts.map((k, i) => `<button class="flip deck${k[0]}" data-i="${i}" style="--i:${i}" aria-label="${deckOf(k).name} 질문 뒤집기"><span class="back"><b>${deckOf(k).name}</b></span><span class="face q">${esc(ask(k))}</span></button>`).join("")}</div>
-    <div class="row"></div></section>`;
+    <div class="row"><button class="ghost" id="own">질문 직접 쓰기</button></div></section>`;
+  $("#own").onclick = async () => { const t = await askText("어떤 질문을 해볼까요?", "예: 올해 우리 집을 닮은 사진은?", 40); if (t) { G.opts[2] = "x:" + t; G.q = null; save(); draw(); app.querySelectorAll(".flip")[2].click(); } };
   const cards = [...app.querySelectorAll(".flip")];
   const choose = i => {
     G.q = G.opts[i]; save();
     cards.forEach((c, j) => { c.classList.toggle("on", j === i); c.classList.toggle("gone", j !== i); });
     cards[i].setAttribute("aria-label", ask(G.q));
     app.querySelector(".row").innerHTML = `<button class="ghost" id="re">다른 질문 뽑기</button><button class="main" id="ok">사진 고르러 가기</button>`;
-    $("#re").onclick = () => { G.used.push(G.q); if (DECKS.some((d, di) => (di === DECKS.length - 1) === (G.r === G.rounds - 1) && d.list.filter((_, n) => !G.used.includes(`${di}-${n}`)).length < 3)) G.used = G.log.map(l => l.q); tick(); deal(); };
+    $("#re").onclick = () => { G.used.push(G.q); if (DECKS.some((d, di) => (di === DECKS.length - 1) === (G.r === G.rounds - 1) && d.list.filter((_, n) => !G.used.includes(`${di}-${n}`)).length < 5)) G.used = G.log.map(l => l.q); tick(); deal(); };
     $("#ok").onclick = () => {
       G.used.push(G.q); G.log[G.r] = { q: G.q, picks: Array(G.names.length).fill(null), memo: Array(G.names.length).fill("") };
-      G.turn = 0; G.order = shuffle(PHOTOS.keys()); go("table");
+      G.turn = 0; G.order = shuffle(PHOTOS.keys()).slice(0, 50); go("table");
     };
   };
   cards.forEach((c, i) => c.onclick = () => { if (G.q === null) { tick(1200, .09); tone(520, .25, .08); choose(i); } });
@@ -107,7 +122,7 @@ let layout = null;
 function table() {
   const L = G.log[G.r], many = G.names.length > 1;
   app.innerHTML = `<div class="top"><div><div class="q">${esc(ask(L.q))}</div>${many ? `<div class="turn" aria-live="polite"></div>` : ""}</div>
-    <div class="slots"><button class="quiet" id="mix">섞기</button><button class="quiet" id="undo">방금 고른 카드 바꾸기</button>${many ? G.names.map(() => "<i></i>").join("") : ""}</div></div>
+    <div class="slots"><button class="ghost" id="swap">다른 사진 깔기</button><button class="quiet" id="mix">섞기</button><button class="quiet" id="undo">방금 고른 카드 바꾸기</button>${many ? G.names.map(() => "<i></i>").join("") : ""}</div></div>
     <div id="table">${G.order.map((p, k) => `<button class="card" data-p="${p}" style="--a:${((p * 37 + k * 13) % 11) - 5}deg;animation-delay:${k * 14}ms"><img src="${small(p)}" alt="${esc(PHOTOS[p].alt)}" draggable="false"></button>`).join("")}</div>`;
   const T = $("#table"); let cards = [...T.children];
   layout = () => { // 화면에 50장이 가장 크게 들어가는 줄 수를 찾는다
@@ -138,6 +153,7 @@ function table() {
     cards.forEach((c, k) => { c.style.animation = "none"; const [ox, oy] = was.get(c) || [cx, cy], x = c.offsetLeft, y = c.offsetTop;
       anim(c, [{ transform: `translate(${ox - x}px,${oy - y}px)` }, { transform: `translate(${cx - x + Math.random() * 30}px,${cy - y + Math.random() * 30}px) rotate(${Math.random() * 60 - 30}deg)`, offset: .45 }, { transform: `rotate(var(--a))` }], { duration: 850 + k * 5, easing: "ease-in-out" }); });
   };
+  $("#swap").onclick = () => { if (busy) return; const on = new Set(G.order); G.order = shuffle([...PHOTOS.keys()].filter(p => !on.has(p))).slice(0, 50); save(); table(); };
   /* 카드는 손으로 밀어 옮길 수도 있다 */
   let drag = null, moved = false, top = 1, busy = false;
   T.onpointerdown = e => { const c = e.target.closest(".card"); moved = false; if (c && e.button === 0) drag = { c, x: e.clientX, y: e.clientY, l: c.offsetLeft, t: c.offsetTop }; };
@@ -197,7 +213,7 @@ function reveal() {
 
 /* 마지막 화면 */
 let fresh = false;
-const title = () => G.names.length > 1 ? `우리의 ${G.year}년` : `나의 ${G.year}년`;
+const title = () => { const y = G.game === "cookie" ? G.year + 1 : G.year; return G.names.length > 1 ? `우리의 ${y}년` : `나의 ${y}년`; };
 const endHead = () => `<header><h2>${title()}</h2><div class="row"><button class="ghost" id="more">다른 놀이 하기</button><button class="main" id="png">이미지로 저장</button></div></header>`;
 const FOOT = `<p class="foot">기록은 이 기기의 브라우저에만 남아요. <button class="quiet" id="cr">사진 출처 보기</button></p>`;
 function endWire(make) {
@@ -263,7 +279,7 @@ function render() {
   FX.bits = [];
   layout = null; app.style.overflow = ["table", "gdraw"].includes(G.screen) ? "hidden" : ""; $("#home").hidden = false; app.scrollTop = 0;
   if (G.game === "photo") $("#where").innerHTML = pips(G.r + 1, G.rounds);
-  ({ draw, table, reveal, end, gdraw, gtalk, gend, award: awardScreen, won, aend })[G.screen]();
+  ({ draw, table, reveal, end, gdraw, gtalk, gend, award: awardScreen, won, aend, bal, balend, talk, cookie, cend })[G.screen]();
   if (G.screen !== "table") anim(app, [{ opacity: 0 }, { opacity: 1 }], { duration: 240 });
 }
 

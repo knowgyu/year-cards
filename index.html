@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>한 해 한 장</title>
-<meta name="description" content="사진 카드, 인생 그래프, 시상식으로 가볍게 한 해를 돌아보는 놀이">
+<meta name="description" content="사진 카드, 인생 그래프, 시상식, 포춘쿠키로 가볍게 한 해를 돌아보는 놀이">
 <meta name="theme-color" content="#6b1730">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/192.png">
@@ -37,6 +37,10 @@
   <h2 id="rname"></h2>
   <div class="row"><button id="rnew" class="ghost">새로 시작</button><button id="rgo" class="main"></button></div>
 </dialog>
+<dialog id="write" aria-labelledby="whead">
+  <form id="wform"><h2 id="whead"></h2><input id="wtext" autocomplete="off">
+  <div class="row"><button type="button" id="wno" class="ghost">그만두기</button><button class="main">좋아요</button></div></form>
+</dialog>
 <dialog id="credits" aria-label="사진 출처">
   <h2>사진 출처</h2>
   <p>모두 Unsplash 작가들의 사진이에요.</p>
@@ -49,6 +53,7 @@ addEventListener("error", e => { if (e.target.tagName === "SCRIPT" && !sessionSt
 <script src="questions.js"></script>
 <script src="fx.js"></script>
 <script src="games.js"></script>
+<script src="games2.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

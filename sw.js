@@ -1,7 +1,7 @@
 // 한 번 열면 인터넷이 끊겨도 동작하도록 저장해 둔다. 사진은 저장본, 나머지는 최신본 우선.
 importScripts("photos.js");
-const C = "year-cards-v3";
-const FILES = ["./", "style.css", "app.js", "games.js", "fx.js", "photos.js", "questions.js", "manifest.webmanifest", "icons/192.png",
+const C = "year-cards-v4";
+const FILES = ["./", "style.css", "app.js", "games.js", "fx.js", "games2.js", "photos.js", "questions.js", "manifest.webmanifest", "icons/192.png",
   ...PHOTOS.flatMap(p => [`photos/s/${p.id}.webp`, `photos/l/${p.id}.webp`])];
 self.addEventListener("install", e => e.waitUntil(caches.open(C).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith("year-cards-") && n !== C).map(n => caches.delete(n)))).then(() => self.clients.claim())));
