@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>한 해 한 장</title>
+<meta name="description" content="사진 카드, 인생 그래프, 시상식으로 가볍게 한 해를 돌아보는 놀이">
+<meta name="theme-color" content="#6b1730">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/192.png">
+<link rel="apple-touch-icon" href="icons/192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600&family=Jua&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="bar">
+  <button id="home" class="quiet">처음으로</button>
+  <span id="where" aria-live="polite"></span>
+  <span class="right">
+    <button id="sound" class="quiet" aria-pressed="true">소리 켬</button>
+    <button id="full" class="quiet">전체 화면</button>
+  </span>
+</header>
+<main id="app"></main>
+<dialog id="zoom" aria-label="고른 사진 크게 보기">
+  <img id="zimg" alt="">
+  <div class="row">
+    <button id="zno" class="ghost">다시 볼래요</button>
+    <button id="zyes" class="main">이 카드로 할래요</button>
+  </div>
+</dialog>
+<dialog id="again" aria-labelledby="rname">
+  <h2 id="rname"></h2>
+  <div class="row"><button id="rnew" class="ghost">새로 시작</button><button id="rgo" class="main"></button></div>
+</dialog>
+<dialog id="credits" aria-label="사진 출처">
+  <h2>사진 출처</h2>
+  <p>모두 Unsplash 작가들의 사진이에요.</p>
+  <ul id="clist"></ul>
+  <button id="cclose" class="main">닫기</button>
+</dialog>
+<script src="photos.js"></script>
+<script src="questions.js"></script>
+<script src="games.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
