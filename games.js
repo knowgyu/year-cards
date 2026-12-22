@@ -6,59 +6,90 @@ const LOW = ["일", "지침", "건강", "관계", "이별", "돈", "외로움", 
 const CALM = ["평온", "무난", "바쁨", "심심", "안정", "버팀"];
 const BOX = { l: 34, r: 34, t: 26, b: 40 };
 const gx = (m, W) => BOX.l + m * (W - BOX.l - BOX.r) / 11, gy = (v, H) => BOX.t + (100 - v) * (H - BOX.t - BOX.b) / 100;
-const gpath = (vals, W, H) => vals.map((v, m) => { // 달마다 부드럽게 이어지는 곡선
-  const x = gx(m, W), y = gy(v, H); if (!m) return `M${x} ${y}`;
-  const px = gx(m - 1, W), mid = (px + x) / 2; return `C${mid} ${gy(vals[m - 1], H)} ${mid} ${y} ${x} ${y}`;
-}).join("");
+const slopes = v => v.map((_, i) => { if (!i || i === 11) return i ? v[11] - v[10] : v[1] - v[0]; const a = v[i] - v[i - 1], b = v[i + 1] - v[i]; return a * b <= 0 ? 0 : 2 * a * b / (a + b); }); // 봉우리를 넘지 않는 매끈한 곡선
+const gpath = (v, W, H) => { const t = slopes(v); return v.map((y, m) => m ? `C${gx(m - 2 / 3, W)} ${gy(v[m - 1] + t[m - 1] / 3, H)} ${gx(m - 1 / 3, W)} ${gy(y - t[m] / 3, H)} ${gx(m, W)} ${gy(y, H)}` : `M${gx(0, W)} ${gy(y, H)}`).join(""); };
 const ends = vals => { const hi = Math.max(...vals), lo = Math.min(...vals); return { hi: vals.indexOf(hi), lo: vals.indexOf(lo), calm: hi - lo < 8 }; };
 const frame = (W, H) => `<line x1="${BOX.l}" x2="${W - BOX.r}" y1="${gy(50, H)}" y2="${gy(50, H)}" class="mid"/>
   <text x="${BOX.l - 14}" y="${BOX.t - 6}" class="lab">좋았어요</text><text x="${BOX.l - 14}" y="${H - BOX.b + 4}" class="lab">힘들었어요</text>
   ${[...Array(12).keys()].map(m => `<text x="${gx(m, W)}" y="${H - 10}" class="mon" text-anchor="middle">${m + 1}${W > 560 ? "월" : ""}</text>`).join("")}`;
 
+/* 높이에 따라 표정이 바뀌는 얼굴 */
+const face = (v, color, at = "") => { const k = (v - 50) / 50; return `<g class="face" transform="${at}"><circle r="21" fill="${color}" stroke="#2b0a14" stroke-width="3"/><circle cx="-7" cy="-4" r="2.8" fill="#2b0a14"/><circle cx="7" cy="-4" r="2.8" fill="#2b0a14"/><path d="M-8 ${8 - k * 4}Q0 ${8 + k * 11} 8 ${8 - k * 4}" fill="none" stroke="#2b0a14" stroke-width="3" stroke-linecap="round"/></g>`; };
+const along = (vals, p) => { // 곡선 위의 한 점
+  const i = Math.min(10, Math.floor(p)), u = p - i, w = 1 - u, t = slopes(vals), a = vals[i], b = vals[i + 1];
+  return [p, w ** 3 * a + 3 * u * w * w * (a + t[i] / 3) + 3 * u * u * w * (b - t[i + 1] / 3) + u ** 3 * b];
+};
+function gtype(v) { // 모양으로 붙이는 한 해의 별명
+  const avg = a => a.reduce((x, y) => x + y, 0) / a.length, { hi, lo, calm } = ends(v), mean = avg(v), first = avg(v.slice(0, 3)), last = avg(v.slice(9));
+  let turns = 0, dir = 0, from = v[0]; for (const x of v) { const d = Math.sign(x - from); if (Math.abs(x - from) > 14) { if (dir && d !== dir) turns++; dir = d; from = x; } else if (d === dir) from = x; }
+  if (calm) return ["잔잔한 호수형", "큰 파도 없이 지나온 것도 실력이에요."];
+  if (turns >= 3) return ["롤러코스터형", "안전벨트 매고 용케 여기까지 왔어요."];
+  if (last - first > 22) return ["대기만성형", "뒤로 갈수록 좋아진 한 해예요."];
+  if (first - last > 22) return ["불꽃 스타트형", "시작이 뜨거웠던 한 해예요. 이제 쉬어가요."];
+  if (lo > 1 && lo < 10 && mean - v[lo] > v[hi] - mean) return ["골짜기 탈출형", "깊은 골을 지나 다시 올라왔어요."];
+  if (hi > 1 && hi < 10) return ["산봉우리형", "또렷하게 빛난 한때가 있었어요."];
+  return mean >= 50 ? ["구름 산책형", "대체로 기분 좋은 높이였어요."] : ["버티기 챔피언형", "낮은 날에도 끝까지 버텼어요."];
+}
+async function ride(box, lines, first = 0, sing = true) { // 얼굴이 선을 타고 달리며 달마다 소리를 낸다
+  const s = box.querySelector("svg"), W = box.clientWidth, H = box.clientHeight, id = box.ride = Symbol(), clip = s.querySelector("clipPath rect"), marks = s.querySelector(".marks");
+  s.querySelector(".riders").innerHTML = ""; if (!motion) { if (sing) for (let m = 0; m < 12 && box.isConnected && box.ride === id; m++) { lines.forEach(l => tone(note(l.v[m]), .35, .16 / Math.sqrt(lines.length))); await wait(230); } return; }
+  marks.style.opacity = 0; const T = 3400, t0 = performance.now(); let heard = -1;
+  await new Promise(ok => { const f = t => {
+    if (!box.isConnected || box.ride !== id) return ok();
+    const p = Math.min(11, Math.max(0, (t - t0) / T * 11)), m = Math.floor(p + .02);
+    if (m > heard) { heard = m; if (sing) lines.forEach(l => tone(note(l.v[m]), .4, .16 / Math.sqrt(lines.length))); }
+    s.querySelector(".riders").innerHTML = lines.map((l, i) => { const [x, v] = along(l.v, p); if (!i) clip.setAttribute("width", gx(x, W)); return face(v, LINE[first + i], `translate(${gx(x, W)} ${gy(v, H)})`); }).join("");
+    p < 11 ? requestAnimationFrame(f) : ok();
+  }; requestAnimationFrame(f); });
+  if (box.isConnected && box.ride === id) { clip.setAttribute("width", W); marks.style.opacity = 1; }
+}
 function gdraw() {
   const many = G.names.length > 1, me = G.lines[G.turn] ||= { v: Array(12).fill(50), hi: [], lo: [], memo: "" };
-  $("#where").textContent = many ? `${G.turn + 1} / ${G.names.length}` : "";
+  $("#where").innerHTML = many ? pips(G.turn + 1, G.names.length) : "";
   app.innerHTML = `<div class="top"><div><div class="q">1월부터 12월까지, 손가락으로 쓱 그어보세요</div>${many ? `<div class="turn">${esc(G.names[G.turn])} 차례예요</div>` : ""}</div>
     <div class="row"><button class="ghost" id="wipe">지우기</button><button class="main" id="ok">다 그렸어요</button></div></div>
     <div class="graph" id="g"><svg></svg><p class="hint" ${me.done ? "hidden" : ""}>대충 그려도 돼요. 언제든 다시 그으면 고쳐져요.</p></div>`;
   const box = $("#g"), svg = box.firstChild, color = LINE[G.turn];
-  let W, H, prev = null;
+  let W, H, prev = null, here = null;
   const paint = () => {
-    svg.querySelector("path").setAttribute("d", gpath(me.v, W, H));
-    svg.querySelectorAll("circle").forEach((c, m) => { c.setAttribute("cy", gy(me.v[m], H)); c.setAttribute("aria-valuenow", Math.round(me.v[m])); });
+    const d = gpath(me.v, W, H); svg.querySelector(".ln").setAttribute("d", d); svg.querySelector(".area").setAttribute("d", `${d}V${H - BOX.b}H${BOX.l}Z`);
+    { const [x, v] = here || [0, me.v[0]]; svg.querySelector(".riders").innerHTML = face(v, color, `translate(${gx(x, W)} ${gy(v, H)})`); }
+    svg.querySelectorAll(".dot").forEach((c, m) => { c.setAttribute("cy", gy(me.v[m], H)); c.setAttribute("aria-valuenow", Math.round(me.v[m])); });
     $("#ok").style.visibility = me.done ? "" : "hidden"; $("#wipe").style.visibility = me.done ? "" : "hidden"; box.querySelector(".hint").hidden = !!me.done;
   };
   layout = () => {
     W = box.clientWidth; H = box.clientHeight; svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-    svg.innerHTML = frame(W, H) + `<path fill="none" stroke="${color}" stroke-width="7" stroke-linecap="round"/>` + me.v.map((v, m) => `<circle cx="${gx(m, W)}" r="9" fill="${color}" tabindex="0" role="slider" aria-label="${m + 1}월" aria-valuemin="0" aria-valuemax="100"/>`).join("");
+    svg.innerHTML = frame(W, H) + shade(color, 0) + `<path class="area" fill="url(#sh0)"/><path class="ln" fill="none" stroke="${color}" stroke-width="7" stroke-linecap="round"/>` + me.v.map((v, m) => `<circle cx="${gx(m, W)}" r="7" class="dot" fill="${color}" tabindex="0" role="slider" aria-label="${m + 1}월" aria-valuemin="0" aria-valuemax="100"/>`).join("") + `<g class="riders"></g>`;
     paint();
   };
   layout();
-  const set = (m, v) => { v = Math.max(0, Math.min(100, v)); if (Math.abs(me.v[m] - v) > 3) tick(500 + v * 22, .04); me.v[m] = v; me.done = true; };
+  const set = (m, v) => { v = Math.max(0, Math.min(100, v)); if (Math.abs(me.v[m] - v) > 5) tone(note(v), .16, .07); me.v[m] = v; me.done = true; };
   const at = e => { const r = svg.getBoundingClientRect(); return [(e.clientX - r.left - BOX.l) / (W - BOX.l - BOX.r) * 11, 100 - (e.clientY - r.top - BOX.t) / (H - BOX.t - BOX.b) * 100]; };
   const near = ([x, v]) => { const m = Math.max(0, Math.min(11, Math.round(x))); if (Math.abs(x - m) < .3 || x < 0 || x > 11) set(m, v); };
-  svg.onpointerdown = e => { e.preventDefault(); svg.setPointerCapture(e.pointerId); prev = at(e); set(Math.max(0, Math.min(11, Math.round(prev[0]))), prev[1]); paint(); };
+  const hand = ([x, v]) => [Math.max(0, Math.min(11, x)), Math.max(0, Math.min(100, v))];
+  svg.onpointerdown = e => { e.preventDefault(); svg.setPointerCapture(e.pointerId); prev = at(e); set(Math.max(0, Math.min(11, Math.round(prev[0]))), prev[1]); here = hand(prev); paint(); };
   svg.onpointermove = e => {
     if (!prev) return;
     const p = at(e), [a, b] = prev[0] < p[0] ? [prev, p] : [p, prev];
     for (let m = Math.max(0, Math.ceil(a[0])); m <= Math.min(11, b[0]); m++) set(m, a[1] + (b[1] - a[1]) * (b[0] === a[0] ? 1 : (m - a[0]) / (b[0] - a[0])));
-    near(p); prev = p; paint();
+    near(p); prev = p; here = hand(p); paint();
   };
-  svg.onpointerup = svg.onpointercancel = () => { prev = null; save(); };
-  svg.onkeydown = e => { const m = [...svg.querySelectorAll("circle")].indexOf(e.target), d = { ArrowUp: 5, ArrowDown: -5 }[e.key]; if (m >= 0 && d) { e.preventDefault(); set(m, me.v[m] + d); paint(); save(); } };
-  $("#wipe").onclick = () => { me.v.fill(50); me.done = false; me.hi = []; me.lo = []; paint(); save(); };
+  svg.onpointerup = svg.onpointercancel = () => { if (!prev) return; prev = null; const m = Math.round(here[0]); here = [m, me.v[m]]; paint(); save(); };
+  svg.onkeydown = e => { const m = [...svg.querySelectorAll(".dot")].indexOf(e.target), d = { ArrowUp: 5, ArrowDown: -5 }[e.key]; if (m >= 0 && d) { e.preventDefault(); set(m, me.v[m] + d); here = [m, me.v[m]]; paint(); save(); } };
+  $("#wipe").onclick = () => { here = null; me.v.fill(50); me.done = false; me.hi = []; me.lo = []; paint(); save(); };
   $("#ok").onclick = () => { tick(1200, .09); go("gtalk"); };
 }
 
 function gtalk() {
-  const many = G.names.length > 1, me = G.lines[G.turn], { hi, lo, calm } = ends(me.v), last = G.turn === G.names.length - 1;
-  $("#where").textContent = many ? `${G.turn + 1} / ${G.names.length}` : "";
+  const many = G.names.length > 1, me = G.lines[G.turn], { hi, lo, calm } = ends(me.v), last = G.turn === G.names.length - 1, kind = gtype(me.v);
+  $("#where").innerHTML = many ? pips(G.turn + 1, G.names.length) : "";
   const ask = (key, head, list) => `<fieldset><legend class="q">${head}</legend><div class="chips" data-k="${key}">${list.map(t => `<button aria-pressed="${me[key].includes(t)}">${t}</button>`).join("")}</div></fieldset>`;
-  app.innerHTML = `<div class="top"><div class="q">${many ? `${esc(G.names[G.turn])}의 한 해` : "나의 한 해"}</div><button class="quiet" id="redo">다시 그리기</button></div>
+  app.innerHTML = `<div class="top"><div><div class="q">${many ? `${esc(G.names[G.turn])}의 한 해` : "나의 한 해"}는 <em>${kind[0]}</em></div><div class="sub">${kind[1]}</div></div><div class="row"><button class="quiet" id="redo">다시 그리기</button><button class="ghost" id="play">다시 듣기</button></div></div>
     <div class="graph short" id="g"><svg aria-hidden="true"></svg></div>
     <div class="asks">${calm ? ask("hi", "잔잔한 한 해였네요. 한마디로 하면?", CALM) : ask("hi", `${hi + 1}월이 가장 높네요. 뭐가 좋았어요?`, HIGH) + ask("lo", `${lo + 1}월이 가장 낮네요. 무슨 일이었어요?`, LOW)}</div>
     <div class="row last"><button class="main" id="next">${last ? "한 해 펼쳐보기" : `다음은 ${esc(G.names[G.turn + 1])}`}</button></div>`;
   layout = () => gshow($("#g"), [me], calm ? [] : [[hi, me.v[hi]], [lo, me.v[lo]]], G.turn); layout();
+  const play = () => ride($("#g"), [me], G.turn); play(); $("#play").onclick = play;
   app.querySelectorAll(".chips").forEach(c => c.onclick = e => {
     const b = e.target.closest("button"); if (!b) return; const a = me[c.dataset.k], t = b.textContent, i = a.indexOf(t);
     i < 0 ? a.push(t) : a.splice(i, 1); b.setAttribute("aria-pressed", i < 0); tick(); save();
@@ -66,9 +97,11 @@ function gtalk() {
   $("#redo").onclick = () => go("gdraw");
   $("#next").onclick = () => { tick(); if (last) go("gend"); else { G.turn++; go("gdraw"); } };
 }
+const shade = (c, i) => `<defs><linearGradient id="sh${i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity=".42"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs>`;
 function gshow(box, lines, marks, first = 0) {
   const W = box.clientWidth, H = box.clientHeight, s = box.querySelector("svg"); s.setAttribute("viewBox", `0 0 ${W} ${H}`);
-  s.innerHTML = frame(W, H) + lines.map((l, i) => `<path d="${gpath(l.v, W, H)}" fill="none" stroke="${LINE[first + i]}" stroke-width="6" stroke-linecap="round"/>`).join("") + marks.map(([m, v]) => `<circle cx="${gx(m, W)}" cy="${gy(v, H)}" r="12" fill="#fffaf8" stroke="#2b0a14" stroke-width="4"/>`).join("");
+  const one = lines.length === 1;
+  s.innerHTML = `<defs><clipPath id="clip"><rect width="${W}" height="${H}"/></clipPath></defs>` + frame(W, H) + `<g clip-path="url(#clip)">` + lines.map((l, i) => { const d = gpath(l.v, W, H), c = LINE[first + i]; return (one ? shade(c, 0) + `<path d="${d}V${H - BOX.b}H${BOX.l}Z" fill="url(#sh0)"/>` : "") + `<path d="${d}" fill="none" stroke="${c}" stroke-width="6" stroke-linecap="round"/>`; }).join("") + `</g><g class="marks">` + marks.map(([m, v]) => face(v, LINE[first], `translate(${gx(m, W)} ${gy(v, H)})`)).join("") + `</g><g class="riders"></g>`;
 }
 function gfacts() { // 여럿일 때 겹쳐 보고 찾은 이야기
   if (G.lines.length < 2) return [];
@@ -76,20 +109,21 @@ function gfacts() { // 여럿일 때 겹쳐 보고 찾은 이야기
   const top = f => [...Array(12).keys()].reduce((a, b) => f(b) > f(a) ? b : a), g = top(gap);
   return [`다 같이 가장 좋았던 달은 ${top(sum) + 1}월`, gap(g) < 15 ? "모두 비슷한 한 해를 보냈어요" : `가장 엇갈린 달은 ${g + 1}월`];
 }
-const gline = l => { const { hi, lo, calm } = ends(l.v), t = a => a.length ? ` ${a.join(", ")}` : ""; return calm ? [`잔잔한 한 해${t(l.hi)}`] : [`최고 ${hi + 1}월${t(l.hi)}`, `최저 ${lo + 1}월${t(l.lo)}`]; };
+const gline = l => { const { hi, lo, calm } = ends(l.v), t = a => a.length ? ` ${a.join(", ")}` : ""; return calm ? [gtype(l.v)[0], ...(l.hi.length ? [l.hi.join(", ")] : [])] : [gtype(l.v)[0], `최고 ${hi + 1}월${t(l.hi)}`, `최저 ${lo + 1}월${t(l.lo)}`]; };
 function gend() {
   const many = G.names.length > 1, one = ends(G.lines[0].v);
   app.innerHTML = `<section class="end">${endHead()}${many ? `<p class="facts">${gfacts().join("<br>")}</p>` : ""}
-    <div class="graph fixed" id="g"><svg role="img" aria-label="인생 그래프"></svg></div>
+    <div class="graph fixed" id="g"><svg role="img" aria-label="인생 그래프"></svg><button class="ghost" id="play">${many ? "다 같이 달려보기" : "다시 듣기"}</button></div>
     <div class="who">${G.lines.map((l, i) => `<div><b style="color:${LINE[i]}">${many ? esc(G.names[i]) : "올해의 나"}</b>${gline(l).map(t => `<br>${esc(t)}`).join("")}</div>`).join("")}</div>${FOOT}</section>`;
   layout = () => gshow($("#g"), G.lines, many || one.calm ? [] : [[one.hi, G.lines[0].v[one.hi]], [one.lo, G.lines[0].v[one.lo]]]); layout();
+  const play = sing => ride($("#g"), G.lines, 0, sing); $("#play").onclick = () => play(true); play(false);
   endWire(gpng);
 }
 async function gpng() {
   const W = 1600, H = 720, pad = 60, many = G.names.length > 1, rows = Math.ceil(G.lines.length / 4), facts = gfacts();
   const top = 150 + facts.length * 42, c = document.createElement("canvas"), x = c.getContext("2d");
-  c.width = W; c.height = top + H + rows * 130 + 50;
-  x.fillStyle = "#6b1730"; x.fillRect(0, 0, W, c.height);
+  c.width = W; c.height = top + H + rows * 160 + 50;
+  backdrop(x, W, c.height);
   x.fillStyle = "#fffaf8"; x.font = '64px "Jua",sans-serif'; x.fillText(title(), pad, 116);
   x.font = '30px "Jua",sans-serif'; x.fillStyle = "#ffe35c"; facts.forEach((t, i) => x.fillText(t, pad, 168 + i * 42));
   x.save(); x.translate(20, top); const w = W - 40;
@@ -97,7 +131,7 @@ async function gpng() {
   x.fillStyle = "#f7c5cd"; x.font = '22px "IBM Plex Sans KR",sans-serif'; x.textAlign = "center"; for (let m = 0; m < 12; m++) x.fillText(`${m + 1}월`, gx(m, w), H - 6); x.textAlign = "left";
   x.lineWidth = 9; x.lineCap = "round"; G.lines.forEach((l, i) => { x.strokeStyle = LINE[i]; x.stroke(new Path2D(gpath(l.v, w, H))); }); x.restore();
   G.lines.forEach((l, i) => {
-    const X = pad + (i % 4) * 375, Y = top + H + 50 + (i / 4 | 0) * 130;
+    const X = pad + (i % 4) * 375, Y = top + H + 50 + (i / 4 | 0) * 160;
     x.fillStyle = LINE[i]; x.font = '30px "Jua",sans-serif'; x.fillText(many ? G.names[i] : "올해의 나", X, Y);
     x.fillStyle = "#fffaf8"; x.font = '21px "IBM Plex Sans KR",sans-serif'; gline(l).forEach((t, k) => x.fillText(t, X, Y + 32 + k * 29, 355));
   });
@@ -114,16 +148,28 @@ function nextAward() {
 const award = a => AWARDS[G.names.length > 1 ? "many" : "solo"][a];
 function awardScreen() {
   const many = G.names.length > 1;
-  $("#where").textContent = `${G.log.length + 1} / ${G.rounds}`;
+  $("#where").innerHTML = pips(G.log.length + 1, G.rounds);
   app.innerHTML = `<section class="center"><h2 class="step"></h2><div class="draw"><button class="flip prize" aria-label="상 뒤집기"><span class="back"></span><span class="face"><span>${CUP}<span class="q">${esc(award(G.a))}</span></span></span></button></div>
     <div class="pick"></div><div class="row"></div></section>`;
+  let busy = false;
+  const pick = async (w, luck, b) => { // 룰렛은 이름 사이를 돌고, 직접 고르면 두구두구
+    if (busy) return; busy = true; const box = $(".pick"), names = [...box.children], from = b?.getBoundingClientRect(); app.querySelector(".center").classList.add("tense");
+    if (luck) {
+      $(".step").textContent = "두구두구두구"; const all = names.length * (names.length > 4 ? 2 : 4) + w;
+      for (let k = 0; k <= all && box.isConnected; k++) { names.forEach((x, i) => x.classList.toggle("lit", i === k % names.length)); tone(note((k % 11) * 10), .08, .1); await wait(motion ? 55 + (k / all) ** 4 * 330 : 30); }
+      await wait(450);
+    } else if (many && motion) { b.classList.add("lit"); $(".step").textContent = "두구두구두구"; for (let k = 0; k < 16 && box.isConnected; k++) { tick(260, .07); await wait(85 - k * 3); } }
+    if (!box.isConnected) return;
+    G.log.push({ a: G.a, w }); go("won"); if (!many && from) growFrom($(".big"), from); cannons(); fanfare();
+  };
   const card = $(".prize"), show = () => {
     card.classList.add("on"); card.setAttribute("aria-label", award(G.a));
     $(".step").textContent = many ? "하나, 둘, 셋! 동시에 가리켜요. 누가 받나요?" : "어울리는 사진을 눌러주세요";
     $(".pick").innerHTML = many ? G.names.map((n, i) => `<button class="name" data-i="${i}">${esc(n)}</button>`).join("") : G.six.map(p => `<button class="card" data-i="${p}"><img src="${small(p)}" alt="${esc(PHOTOS[p].alt)}"></button>`).join("");
-    app.querySelector(".center>.row").innerHTML = `<button class="ghost" id="re">다른 상 뽑기</button>`;
-    $("#re").onclick = () => { tick(); nextAward(); };
-    $(".pick").onclick = e => { const b = e.target.closest("button"); if (!b) return; G.log.push({ a: G.a, w: +b.dataset.i }); fanfare(); go("won"); };
+    app.querySelector(".center>.row").innerHTML = `<button class="ghost" id="re">다른 상 뽑기</button>${many ? `<button class="ghost" id="luck">못 정하겠으면 룰렛</button>` : ""}`;
+    $("#re").onclick = () => { if (busy) return; tick(); nextAward(); };
+    if (many) $("#luck").onclick = () => pick(Math.random() * G.names.length | 0, true);
+    $(".pick").onclick = e => { const b = e.target.closest("button"); if (b) pick(+b.dataset.i, false, b); };
   };
   $(".step").textContent = "카드를 눌러 상을 뽑아주세요";
   card.onclick = () => { if (!G.open) { G.open = true; tick(1200, .09); save(); show(); } };
@@ -132,16 +178,19 @@ function awardScreen() {
 function fanfare() { [520, 660, 780, 1040].forEach((f, i) => setTimeout(() => tone(f, i === 3 ? .5 : .14), i * 120)); }
 function won() {
   const many = G.names.length > 1, l = G.log.at(-1), last = G.log.length >= G.rounds;
-  $("#where").textContent = `${G.log.length} / ${G.rounds}`;
-  app.innerHTML = `<div class="confetti" aria-hidden="true">${Array.from({ length: 44 }, (_, i) => `<i style="left:${Math.random() * 100}%;background:${LINE[i % 8]};animation-delay:${Math.random() * .7}s;--r:${Math.random() * 900 - 450}deg"></i>`).join("")}</div>
-    <section class="center"><h2>${esc(award(l.a))}</h2>${many ? `${CUP}<div class="winner">${esc(G.names[l.w])}</div><p class="say">수상 소감 한마디!</p>` : `<div class="card big"><img src="${large(l.w)}" alt="${esc(PHOTOS[l.w].alt)}"></div>`}
+  $("#where").innerHTML = pips(G.log.length, G.rounds);
+  const wins = G.log.filter(x => x.w === l.w).length;
+  app.innerHTML = `<div class="lights" aria-hidden="true"><i></i><i></i></div>
+    <section class="center"><h2>${esc(award(l.a))}</h2>${many ? `<button class="trophy" aria-label="축하하기">${CUP}</button><div class="winner">${[...G.names[l.w]].map((c, i) => `<span style="--i:${i}">${c === " " ? "&nbsp;" : esc(c)}</span>`).join("")}</div><p class="say">${wins > 1 ? `벌써 ${wins}관왕! ` : ""}수상 소감 한마디! 트로피를 누르면 축하가 터져요.</p>` : `<button class="trophy card big" aria-label="축하하기"><img src="${large(l.w)}" alt="${esc(PHOTOS[l.w].alt)}"></button>`}
     <div class="row">${last ? "" : `<button class="ghost" id="stop">여기서 끝내기</button>`}<button class="main" id="next">${last ? "시상식 결과 보기" : "다음 상"}</button></div></section>`;
+  let claps = 0; $(".trophy").onclick = e => { const t = e.currentTarget; burstAt(t, 32, { power: 14 }); tone(note(++claps % 11 * 10), .2, .12); anim(t, [{ transform: "scale(.86) rotate(-5deg)" }, { transform: "scale(1.1) rotate(4deg)" }, { transform: "none" }], { duration: 300 }); };
   if (!last) $("#stop").onclick = () => go("aend");
   $("#next").onclick = () => { tick(); last ? go("aend") : nextAward(); };
 }
+const king = () => { const n = G.names.map((_, i) => G.log.filter(l => l.w === i).length), m = Math.max(...n); return m < 2 ? "오늘의 주인공들" : `최다 수상은 ${G.names.filter((_, i) => n[i] === m).map(esc).join(", ")}, ${m}관왕`; };
 function aend() {
   const many = G.names.length > 1;
-  app.innerHTML = `<section class="end">${endHead()}<div class="strip">${G.log.map(l => many ? `<div class="won">${CUP}<b class="q">${esc(G.names[l.w])}</b><span>${esc(award(l.a))}</span></div>`
-    : `<div><div class="card"><img src="${large(l.w)}" alt="${esc(PHOTOS[l.w].alt)}"></div><b class="cap">${esc(award(l.a))}</b></div>`).join("")}</div>${FOOT}</section>`;
+  app.innerHTML = `<section class="end">${endHead()}${many ? `<p class="facts mid">${king()}</p>` : ""}<div class="strip ${many ? "cups" : ""}">${G.log.map((l, k) => many ? `<div class="won" style="--i:${k}">${CUP}<b class="q">${esc(G.names[l.w])}</b><span>${esc(award(l.a))}</span></div>`
+    : `<div style="--i:${k}"><div class="card"><img src="${large(l.w)}" alt="${esc(PHOTOS[l.w].alt)}"></div><b class="cap">${esc(award(l.a))}</b></div>`).join("")}</div>${FOOT}</section>`;
   endWire(() => sheet([{ cells: G.log.map(l => many ? { t: G.names[l.w], q: "", m: award(l.a) } : { p: l.w, q: "", m: award(l.a) }) }]));
 }

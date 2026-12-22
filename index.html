@@ -20,10 +20,12 @@
   <span id="where" aria-live="polite"></span>
   <span class="right">
     <button id="sound" class="quiet" aria-pressed="true">소리 켬</button>
+    <button id="move" class="quiet"></button>
     <button id="full" class="quiet">전체 화면</button>
   </span>
 </header>
 <main id="app"></main>
+<canvas id="fx" aria-hidden="true"></canvas>
 <dialog id="zoom" aria-label="고른 사진 크게 보기">
   <img id="zimg" alt="">
   <div class="row">
@@ -41,8 +43,11 @@
   <ul id="clist"></ul>
   <button id="cclose" class="main">닫기</button>
 </dialog>
+<script>/* 파일 하나를 못 받았으면 한 번만 다시 불러온다 */
+addEventListener("error", e => { if (e.target.tagName === "SCRIPT" && !sessionStorage.retry) { sessionStorage.retry = 1; location.reload(); } }, true);</script>
 <script src="photos.js"></script>
 <script src="questions.js"></script>
+<script src="fx.js"></script>
 <script src="games.js"></script>
 <script src="app.js"></script>
 </body>
