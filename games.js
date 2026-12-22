@@ -29,7 +29,7 @@ function gtype(v) { // 모양으로 붙이는 한 해의 별명
 }
 async function ride(box, lines, first = 0, sing = true) { // 얼굴이 선을 타고 달리며 달마다 소리를 낸다
   const s = box.querySelector("svg"), W = box.clientWidth, H = box.clientHeight, id = box.ride = Symbol(), clip = s.querySelector("clipPath rect"), marks = s.querySelector(".marks");
-  s.querySelector(".riders").innerHTML = ""; if (!motion) { if (sing) for (let m = 0; m < 12 && box.isConnected && box.ride === id; m++) { lines.forEach(l => tone(note(l.v[m]), .35, .16 / Math.sqrt(lines.length))); await wait(230); } return; }
+  s.querySelector(".riders").innerHTML = "";
   marks.style.opacity = 0; const T = 3400, t0 = performance.now(); let heard = -1;
   await new Promise(ok => { const f = t => {
     if (!box.isConnected || box.ride !== id) return ok();
@@ -44,7 +44,7 @@ function gdraw() {
   const many = G.names.length > 1, me = G.lines[G.turn] ||= { v: Array(12).fill(50), hi: [], lo: [], memo: "" };
   $("#where").innerHTML = many ? pips(G.turn + 1, G.names.length) : "";
   app.innerHTML = `<div class="top"><div><div class="q">1월부터 12월까지, 손가락으로 쓱 그어보세요</div>${many ? `<div class="turn">${esc(G.names[G.turn])} 차례예요</div>` : ""}</div>
-    <div class="row"><button class="ghost" id="wipe">지우기</button><button class="main" id="ok">다 그렸어요</button></div></div>
+    <div class="row"><button class="ghost ib" id="wipe" title="지우기" aria-label="지우기">${I.trash}</button><button class="main" id="ok">다 그렸어요</button></div></div>
     <div class="graph" id="g"><svg></svg><p class="hint" ${me.done ? "hidden" : ""}>대충 그려도 돼요. 언제든 다시 그으면 고쳐져요.</p></div>`;
   const box = $("#g"), svg = box.firstChild, color = LINE[G.turn];
   let W, H, prev = null, here = null;
@@ -84,7 +84,7 @@ function gtalk(replay = true) {
   const ask = (k, head, list) => { const mine = words(k), all = [...new Set([...list, ...mine])], show = open[k] ? all : all.filter((t, i) => i < 11 || mine.includes(t));
     return `<fieldset><legend class="q">${head}</legend><div class="chips" data-k="${k}">${show.map(t => `<button aria-pressed="${mine.includes(t)}">${esc(t)}</button>`).join("")}${open[k] ? "" : `<button class="plus" data-do="more">더 보기</button>`}<button class="plus" data-do="own">직접 쓰기</button></div></fieldset>`; };
   const extra = Object.keys(X).map(Number).sort((a, b) => a - b);
-  app.innerHTML = `<div class="top"><div><div class="q">${many ? `${esc(G.names[G.turn])}의 한 해` : "나의 한 해"}는 <em>${kind[0]}</em></div><div class="sub">${kind[1]}</div></div><div class="row"><button class="quiet" id="redo">다시 그리기</button><button class="ghost" id="play">다시 듣기</button></div></div>
+  app.innerHTML = `<div class="top"><div><div class="q">${many ? `${esc(G.names[G.turn])}의 한 해` : "나의 한 해"}는 <em>${kind[0]}</em></div><div class="sub">${kind[1]}</div></div><div class="row"><button class="ghost ib" id="redo" title="다시 그리기" aria-label="다시 그리기">${I.pen}</button><button class="ghost ib" id="play" title="다시 듣기" aria-label="다시 듣기">${I.play}</button></div></div>
     <div class="graph short tap" id="g"><svg></svg></div><p class="tip">이야기하고 싶은 달이 더 있으면 그래프에서 눌러보세요.</p>
     <div class="asks">${calm ? ask("hi", "잔잔한 한 해였네요. 한마디로 하면?", CALM) : ask("hi", `${hi + 1}월이 가장 높네요. 뭐가 좋았어요?`, HIGH) + ask("lo", `${lo + 1}월이 가장 낮네요. 무슨 일이었어요?`, LOW)}${extra.map(m => ask(m, `${m + 1}월에는요?`, me.v[m] >= 50 ? HIGH : LOW)).join("")}</div>
     <div class="row last"><button class="main" id="next">${last ? "한 해 펼쳐보기" : `다음은 ${esc(G.names[G.turn + 1])}`}</button></div>`;
@@ -95,7 +95,7 @@ function gtalk(replay = true) {
     const r = $("#g").getBoundingClientRect(), m = Math.max(0, Math.min(11, Math.round((e.clientX - r.left - BOX.l) / (r.width - BOX.l - BOX.r) * 11)));
     if (!calm && (m === hi || m === lo)) return; tone(note(me.v[m]), .3);
     if (X[m]) delete X[m]; else X[m] = []; again();
-    if (X[m]) $(`[data-k="${m}"]`)?.scrollIntoView({ block: "center", behavior: motion ? "smooth" : "auto" });
+    if (X[m]) $(`[data-k="${m}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
   };
   app.querySelectorAll(".chips").forEach(c => c.onclick = async e => {
     const b = e.target.closest("button"); if (!b) return; const k = c.dataset.k, a = words(k); tick();
@@ -123,7 +123,7 @@ const gbase = l => { const { hi, lo, calm } = ends(l.v), t = a => a.length ? ` $
 function gend() {
   const many = G.names.length > 1, one = ends(G.lines[0].v);
   app.innerHTML = `<section class="end">${endHead()}${many ? `<p class="facts">${gfacts().join("<br>")}</p>` : ""}
-    <div class="graph fixed" id="g"><svg role="img" aria-label="인생 그래프"></svg><button class="ghost" id="play">${many ? "다 같이 달려보기" : "다시 듣기"}</button></div>
+    <div class="graph fixed" id="g"><svg role="img" aria-label="인생 그래프"></svg><button class="ghost ib" id="play" title="다시 듣기" aria-label="다시 듣기">${I.play}</button></div>
     <div class="who">${G.lines.map((l, i) => `<div><b style="color:${LINE[i]}">${many ? esc(G.names[i]) : "올해의 나"}</b>${gline(l).map(t => `<br>${esc(t)}`).join("")}</div>`).join("")}</div>${FOOT}</section>`;
   layout = () => gshow($("#g"), G.lines, many || one.calm ? [] : [[one.hi, G.lines[0].v[one.hi]], [one.lo, G.lines[0].v[one.lo]]]); layout();
   const play = sing => ride($("#g"), G.lines, 0, sing); $("#play").onclick = () => play(true); play(false);
@@ -161,16 +161,16 @@ function awardScreen() {
   const many = G.names.length > 1;
   $("#where").innerHTML = pips(G.log.length + 1, G.rounds);
   app.innerHTML = `<section class="center"><h2 class="step"></h2><div class="draw awards">${G.opts.map((a, i) => `<button class="flip prize deck${[0, 2, 1][i]}" style="--i:${i}" aria-label="상 뒤집기"><span class="back"></span><span class="face"><span>${CUP}<span class="q">${esc(award(a))}</span></span></span></button>`).join("")}</div>
-    <div class="pick"></div><div class="row"><button class="ghost" id="own">상 직접 만들기</button></div></section>`;
+    <div class="pick"></div><div class="row"><button class="ghost" id="own">${I.pen}상 직접 만들기</button></div></section>`;
   let busy = false;
   const cards = [...app.querySelectorAll(".prize")];
   const pick = async (w, luck, b) => { // 룰렛은 이름 사이를 돌고, 직접 고르면 두구두구
     if (busy) return; busy = true; const box = $(".pick"), names = [...box.querySelectorAll(".name:not(.every)")], from = b?.getBoundingClientRect(); app.querySelector(".center").classList.add("tense");
     if (luck) {
       $(".step").textContent = "두구두구두구"; const all = names.length * (names.length > 4 ? 2 : 4) + w;
-      for (let k = 0; k <= all && box.isConnected; k++) { names.forEach((x, i) => x.classList.toggle("lit", i === k % names.length)); tone(note((k % 11) * 10), .08, .1); await wait(motion ? 55 + (k / all) ** 4 * 330 : 30); }
+      for (let k = 0; k <= all && box.isConnected; k++) { names.forEach((x, i) => x.classList.toggle("lit", i === k % names.length)); tone(note((k % 11) * 10), .08, .1); await wait(55 + (k / all) ** 4 * 330); }
       await wait(450);
-    } else if (many && motion) { b.classList.add("lit"); $(".step").textContent = "두구두구두구"; for (let k = 0; k < 16 && box.isConnected; k++) { tick(260, .07); await wait(85 - k * 3); } }
+    } else if (many) { b.classList.add("lit"); $(".step").textContent = "두구두구두구"; for (let k = 0; k < 16 && box.isConnected; k++) { tick(260, .07); await wait(85 - k * 3); } }
     if (!box.isConnected) return;
     G.log.push({ a: G.a, w }); go("won"); if (!many && from) growFrom($(".big"), from); cannons(); fanfare();
   };
@@ -180,7 +180,7 @@ function awardScreen() {
     $(".step").textContent = many ? "하나, 둘, 셋! 동시에 가리켜요. 누가 받나요?" : "어울리는 사진을 눌러주세요";
     $(".pick").classList.toggle("photos", !many);
     $(".pick").innerHTML = many ? G.names.map((n, i) => `<button class="name" data-i="${i}">${esc(n)}</button>`).join("") + `<button class="name every" data-i="-1">모두 다</button>` : photos();
-    app.querySelector(".center>.row").innerHTML = `<button class="ghost" id="re">다른 상 뽑기</button><button class="ghost" id="luck">${many ? "못 정하겠으면 룰렛" : "다른 사진 보기"}</button>`;
+    app.querySelector(".center>.row").innerHTML = `<button class="ghost ib" id="re" title="다른 상 뽑기" aria-label="다른 상 뽑기">${I.again}</button>${many ? `<button class="ghost" id="luck">못 정하겠으면 룰렛</button>` : `<button class="ghost ib" id="luck" title="다른 사진 보기" aria-label="다른 사진 보기">${I.photos}</button>`}`;
     $("#re").onclick = () => { if (busy) return; G.used.push(G.a); tick(); nextAward(); };
     $("#luck").onclick = () => { if (many) return pick(Math.random() * G.names.length | 0, true); if (busy) return; const seen = new Set(G.six); G.six = shuffle([...PHOTOS.keys()].filter(p => !seen.has(p))).slice(0, 12); save(); tick(900, .2); $(".pick").innerHTML = photos(); };
     $(".pick").onclick = e => { const b = e.target.closest("button"); if (b) pick(+b.dataset.i, false, b); };

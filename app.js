@@ -55,10 +55,8 @@ function home(arrive = true) {
     <div class="games">${Object.entries(GAMES).map(([k, g]) => `<button class="game g-${k}" data-g="${k}">${S.games[k] && !g.quick ? `<span class="stamp">${/end$/.test(S.games[k].screen) ? "완료" : "하는 중"}</span>` : ""}<span class="art">${g.art()}</span><span class="gname">${g.name}</span><span>${g.line}</span></button>`).join("")}</div>
     <div class="set"><span>함께하는 사람</span><span class="seg" id="n">${[1, 2, 3, 4, 5, 6, 7, 8].map(v => `<button data-v="${v}" aria-pressed="${v === S.n}">${v}</button>`).join("")}</span>
       <button class="quiet" id="nm" ${S.n < 2 || naming ? "hidden" : ""}>이름 넣기</button></div>
-    ${S.n > 1 && naming ? `<div class="names">${Array.from({ length: S.n }, (_, i) => `<input id="name${i}" data-i="${i}" maxlength="8" placeholder="${i + 1}번" aria-label="${i + 1}번 이름" value="${esc(S.names[i] || "")}">`).join("")}</div>` : ""}
-    ${calmOS && !motionAsked ? `<p class="ask">이 기기는 애니메이션이 꺼져 있어요. <button class="ghost" id="mon">움직임 켜기</button></p>` : ""}</section>`;
+    ${S.n > 1 && naming ? `<div class="names">${Array.from({ length: S.n }, (_, i) => `<input id="name${i}" data-i="${i}" maxlength="8" placeholder="${i + 1}번" aria-label="${i + 1}번 이름" value="${esc(S.names[i] || "")}">`).join("")}</div>` : ""}</section>`;
   $(".hub").classList.toggle("arrive", !!arrive);
-  if ($("#mon")) $("#mon").onclick = () => { setMotion(true); home(); cannons(); };
   $("#n").onclick = e => { const v = +e.target.dataset.v; if (v) { S.n = v; tick(); tone(note(v * 10), .2); home(false); } };
   $("#nm").onclick = () => { naming = true; home(false); $("#name0").focus(); };
   app.querySelectorAll(".names input").forEach(x => x.oninput = () => { S.names[x.dataset.i] = x.value; save(); });
@@ -98,14 +96,14 @@ const own = k => k.startsWith("x:"), deckOf = k => own(k) ? { name: "직접" } :
 function draw() {
   app.innerHTML = `<section class="center"><h2>${G.r === G.rounds - 1 ? "마지막 질문이에요" : "질문 카드를 한 장 뒤집어 주세요"}</h2>
     <div class="draw">${G.opts.map((k, i) => `<button class="flip deck${k[0]}" data-i="${i}" style="--i:${i}" aria-label="${deckOf(k).name} 질문 뒤집기"><span class="back"><b>${deckOf(k).name}</b></span><span class="face q">${esc(ask(k))}</span></button>`).join("")}</div>
-    <div class="row"><button class="ghost" id="own">질문 직접 쓰기</button></div></section>`;
+    <div class="row"><button class="ghost" id="own">${I.pen}질문 직접 쓰기</button></div></section>`;
   $("#own").onclick = async () => { const t = await askText("어떤 질문을 해볼까요?", "예: 올해 우리 집을 닮은 사진은?", 40); if (t) { G.opts[2] = "x:" + t; G.q = null; save(); draw(); app.querySelectorAll(".flip")[2].click(); } };
   const cards = [...app.querySelectorAll(".flip")];
   const choose = i => {
     G.q = G.opts[i]; save();
     cards.forEach((c, j) => { c.classList.toggle("on", j === i); c.classList.toggle("gone", j !== i); });
     cards[i].setAttribute("aria-label", ask(G.q));
-    app.querySelector(".row").innerHTML = `<button class="ghost" id="re">다른 질문 뽑기</button><button class="main" id="ok">사진 고르러 가기</button>`;
+    app.querySelector(".row").innerHTML = `<button class="ghost ib" id="re" title="다른 질문 뽑기" aria-label="다른 질문 뽑기">${I.again}</button><button class="main" id="ok">사진 고르러 가기</button>`;
     $("#re").onclick = () => { G.used.push(G.q); if (DECKS.some((d, di) => (di === DECKS.length - 1) === (G.r === G.rounds - 1) && d.list.filter((_, n) => !G.used.includes(`${di}-${n}`)).length < 5)) G.used = G.log.map(l => l.q); tick(); deal(); };
     $("#ok").onclick = () => {
       G.used.push(G.q); G.log[G.r] = { q: G.q, picks: Array(G.names.length).fill(null), memo: Array(G.names.length).fill("") };
@@ -122,7 +120,7 @@ let layout = null;
 function table() {
   const L = G.log[G.r], many = G.names.length > 1;
   app.innerHTML = `<div class="top"><div><div class="q">${esc(ask(L.q))}</div>${many ? `<div class="turn" aria-live="polite"></div>` : ""}</div>
-    <div class="slots"><button class="ghost" id="swap">다른 사진 깔기</button><button class="quiet" id="mix">섞기</button><button class="quiet" id="undo">방금 고른 카드 바꾸기</button>${many ? G.names.map(() => "<i></i>").join("") : ""}</div></div>
+    <div class="slots"><button class="ghost ib" id="swap" title="다른 사진 깔기" aria-label="다른 사진 깔기">${I.photos}</button><button class="ghost ib" id="mix" title="섞기" aria-label="섞기">${I.mix}</button><button class="ghost ib" id="undo" title="방금 고른 카드 바꾸기" aria-label="방금 고른 카드 바꾸기">${I.undo}</button>${many ? G.names.map(() => "<i></i>").join("") : ""}</div></div>
     <div id="table">${G.order.map((p, k) => `<button class="card" data-p="${p}" style="--a:${((p * 37 + k * 13) % 11) - 5}deg;animation-delay:${k * 14}ms"><img src="${small(p)}" alt="${esc(PHOTOS[p].alt)}" draggable="false"></button>`).join("")}</div>`;
   const T = $("#table"); let cards = [...T.children];
   layout = () => { // 화면에 50장이 가장 크게 들어가는 줄 수를 찾는다
@@ -149,7 +147,7 @@ function table() {
     const old = cards.map(c => [c.offsetLeft, c.offsetTop]), cx = T.clientWidth / 2 - cards[0].offsetWidth / 2, cy = T.clientHeight / 2 - cards[0].offsetHeight / 2;
     G.order = shuffle(G.order); cards.sort((a, b) => G.order.indexOf(+a.dataset.p) - G.order.indexOf(+b.dataset.p)); save(); layout();
     const was = new Map(cards.map(c => [c, old[[...T.children].indexOf(c)]]));
-    [0, 180, 380].forEach(t => setTimeout(tick, motion ? t : 0, 900, .2));
+    [0, 180, 380].forEach(t => setTimeout(tick, t, 900, .2));
     cards.forEach((c, k) => { c.style.animation = "none"; const [ox, oy] = was.get(c) || [cx, cy], x = c.offsetLeft, y = c.offsetTop;
       anim(c, [{ transform: `translate(${ox - x}px,${oy - y}px)` }, { transform: `translate(${cx - x + Math.random() * 30}px,${cy - y + Math.random() * 30}px) rotate(${Math.random() * 60 - 30}deg)`, offset: .45 }, { transform: `rotate(var(--a))` }], { duration: 850 + k * 5, easing: "ease-in-out" }); });
   };
@@ -172,7 +170,7 @@ function table() {
       const at = $("#zimg").getBoundingClientRect(), slot = app.querySelectorAll(".slots i")[G.turn];
       $("#zoom").close(); tick(1200, .09); tone(note(40 + G.turn * 10), .3);
       L.picks[who()] = p; G.turn++; save();
-      if (slot && motion) { busy = true; await flyBack(small(p), at, slot.getBoundingClientRect()); busy = false; if (!T.isConnected) return; }
+      if (slot) { busy = true; await flyBack(small(p), at, slot.getBoundingClientRect()); busy = false; if (!T.isConnected) return; }
       if (G.turn < G.names.length) { status(); anim(slot, [{ transform: "scale(1.5)" }, { transform: "none" }], { duration: 250 }); }
       else { L.open = Array(G.names.length).fill(!many); go("reveal"); if (!many) growFrom(app.querySelector(".flip"), at); }
     };
@@ -204,7 +202,7 @@ function reveal() {
       return;
     }
     L.open[i] = true; c.classList.add("on"); tick(1200, .09); tone(note(50), .25, .1); save(); c.setAttribute("aria-label", `${G.names[i]} 카드에 공감하기`);
-    if (same().includes(i)) setTimeout(() => { fanfare(); app.querySelectorAll(".flip").forEach((f, j) => { if (L.picks[j] === L.picks[i] && L.open[j]) burstAt(f, 45); }); }, motion ? 450 : 0);
+    if (same().includes(i)) setTimeout(() => { fanfare(); app.querySelectorAll(".flip").forEach((f, j) => { if (L.picks[j] === L.picks[i] && L.open[j]) burstAt(f, 45); }); }, 450);
   });
   app.querySelectorAll("input").forEach(x => x.oninput = () => { L.memo[x.dataset.i] = x.value; save(); });
   if ($("#stop")) $("#stop").onclick = () => go("end");
@@ -289,12 +287,14 @@ $("#zno").onclick = () => $("#zoom").close();
 $("#zoom").onclick = e => { if (e.target === $("#zoom")) $("#zoom").close(); };
 $("#cclose").onclick = () => $("#credits").close();
 $("#clist").innerHTML = PHOTOS.map(p => `<li><a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.alt)}</a>, ${esc(p.by)}</li>`).join("");
-$("#move").onclick = () => { setMotion(!motion); if (motion) cannons(); if (!G) home(false); };
-setMotion(motion, false);
-$("#sound").onclick = e => { soundOn = !soundOn; e.target.textContent = soundOn ? "소리 켬" : "소리 끔"; e.target.setAttribute("aria-pressed", soundOn); tick(); };
+const icon = (b, name, label) => { b.innerHTML = I[name]; b.title = label; b.setAttribute("aria-label", label); };
+const showSound = () => icon($("#sound"), soundOn ? "sound" : "mute", soundOn ? "소리 끄기" : "소리 켜기");
+const showFull = () => icon($("#full"), document.fullscreenElement ? "unfull" : "full", document.fullscreenElement ? "전체 화면 끝내기" : "전체 화면");
+icon($("#home"), "home", "처음으로"); showSound(); showFull();
+$("#sound").onclick = () => { soundOn = !soundOn; showSound(); tick(); };
 if (!document.documentElement.requestFullscreen) $("#full").hidden = true;
 $("#full").onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
-document.addEventListener("fullscreenchange", () => $("#full").textContent = document.fullscreenElement ? "전체 화면 끝내기" : "전체 화면");
+document.addEventListener("fullscreenchange", showFull);
 addEventListener("resize", () => layout?.());
 
 home();

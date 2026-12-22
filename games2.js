@@ -4,14 +4,14 @@ const pair = i => BALANCE[i].split("|");
 function bal() {
   const many = G.names.length > 1, i = G.ord[0], [l, r] = pair(i); let busy = false;
   $("#where").innerHTML = pips(G.log.length + 1, G.rounds);
-  app.innerHTML = `<div class="top"><div class="q">${many ? "하나, 둘, 셋! 더 많이 가리킨 쪽을 눌러요" : "올해의 나는 어느 쪽?"}</div><div class="row">${G.log.length ? `<button class="quiet" id="back">하나 전으로</button>` : ""}<button class="ghost" id="skip">다른 걸로</button></div></div>
+  app.innerHTML = `<div class="top"><div class="q">${many ? "하나, 둘, 셋! 더 많이 가리킨 쪽을 눌러요" : "올해의 나는 어느 쪽?"}</div><div class="row">${G.log.length ? `<button class="ghost ib" id="back" title="하나 전으로" aria-label="하나 전으로">${I.back}</button>` : ""}<button class="ghost ib" id="skip" title="다른 걸로" aria-label="다른 걸로">${I.again}</button></div></div>
     <div class="vs"><button class="side l">${l}</button><span class="mid-vs">${many ? "대" : "vs"}</span><button class="side r">${r}</button></div>
     <div class="row last">${many ? `<button class="ghost" id="tie">반반이에요</button>` : ""}${G.log.length > 2 ? `<button class="ghost" id="stop">여기서 끝내기</button>` : ""}</div>`;
   const pick = async (s, el) => {
     if (busy) return; busy = true; G.log.push({ i, s }); G.ord.shift(); save(); tick(1100, .09); tone(note(20 + G.log.length * 8), .3);
     $(".vs").classList.add("picked");
     if (el) { app.querySelectorAll(".side").forEach(x => x.classList.add(x === el ? "win" : "lose")); burstAt(el, 26, { power: 12 }); } else app.querySelectorAll(".side").forEach(x => burstAt(x, 14));
-    await wait(motion ? 780 : 250); if (el && !el.isConnected) return;
+    await wait(780); if (el && !el.isConnected) return;
     if (G?.game === "bal") G.log.length >= G.rounds ? go("balend") : go("bal");
   };
   app.querySelectorAll(".side").forEach((b, s) => b.onclick = () => pick(s, b));
@@ -44,16 +44,15 @@ function talk() {
   const pull = async () => {
     if (busy) return; busy = true; const m = $(".machine"), slip = $(".slip"); angle += 180;
     m.querySelector(".knob").style.transform = `rotate(${angle}deg)`; m.classList.add("shake");
-    for (let k = 0; k < (motion ? 6 : 1); k++) { tick(500 + k * 120, .06); await wait(motion ? 95 : 0); }
+    for (let k = 0; k < 6; k++) { tick(500 + k * 120, .06); await wait(95); }
     if (!slip.isConnected) return; m.classList.remove("shake");
     if (!G.ord.length) G.ord = shuffle(TALKS.keys()); if (many && !G.turns.length) G.turns = shuffle(G.names.keys());
     const t = TALKS[G.ord.shift()], c = CAPS[G.n++ % 5], w = many ? G.turns.shift() : -1; save();
-    if (motion) { // 캡슐이 떨어져 카드로 날아간다
-      const a = m.getBoundingClientRect(), b = slip.getBoundingClientRect(), e = document.createElement("div"), x = a.left + a.width / 2 - 30, y = a.top + a.height * .84;
-      e.className = "ghostcard"; e.style.cssText = `left:${x}px;top:${y}px;width:60px;height:60px;border-radius:50%;border:4px solid #2b0a14;background:linear-gradient(${c} 50%,#fffaf8 50%)`; document.body.append(e); tone(300, .15);
-      const dx = b.left + b.width / 2 - x - 30, dy = b.top + b.height / 2 - y - 30;
-      await anim(e, [{ transform: "translateY(-30px) scale(.4)" }, { transform: "translateY(16px)", offset: .3 }, { transform: `translate(${dx / 2}px,${Math.min(dy, 0) - 90}px) rotate(300deg)`, offset: .65 }, { transform: `translate(${dx}px,${dy}px) rotate(540deg) scale(1.3)` }], { duration: 800, easing: "ease-in-out" }); e.remove(); if (!slip.isConnected) return;
-    }
+    // 캡슐이 떨어져 카드로 날아간다
+    const a = m.getBoundingClientRect(), b = slip.getBoundingClientRect(), e = document.createElement("div"), x = a.left + a.width / 2 - 30, y = a.top + a.height * .84;
+    e.className = "ghostcard"; e.style.cssText = `left:${x}px;top:${y}px;width:60px;height:60px;border-radius:50%;border:4px solid #2b0a14;background:linear-gradient(${c} 50%,#fffaf8 50%)`; document.body.append(e); tone(300, .15);
+    const dx = b.left + b.width / 2 - x - 30, dy = b.top + b.height / 2 - y - 30;
+    await anim(e, [{ transform: "translateY(-30px) scale(.4)" }, { transform: "translateY(16px)", offset: .3 }, { transform: `translate(${dx / 2}px,${Math.min(dy, 0) - 90}px) rotate(300deg)`, offset: .65 }, { transform: `translate(${dx}px,${dy}px) rotate(540deg) scale(1.3)` }], { duration: 800, easing: "ease-in-out" }); e.remove(); if (!slip.isConnected) return;
     slip.style.setProperty("--cap", c); slip.innerHTML = `${many ? `<b>${esc(G.names[w])}</b>` : ""}<div class="q">${esc(t)}</div>`; burstAt(slip, 24, { power: 13 }); tone(660, .15); tone(880, .3);
     anim(slip, [{ transform: "scale(.6) rotate(-5deg)" }, { transform: "none" }], { duration: 420, easing: "cubic-bezier(.3,1.7,.5,1)" });
     $("#again1").textContent = "또 뽑기"; busy = false;
@@ -75,13 +74,13 @@ function cookie() {
       if (!b.isConnected) return;
       if (!G.ord.length) G.ord = shuffle(FORTUNES.keys());
       G.log[G.turn] = { f: G.ord.shift(), m: 1 + Math.random() * 12 | 0, n: 1 + Math.random() * 99 | 0, i: Math.random() * LUCKY.length | 0 };
-      tick(2600, .16); go("cookie"); burst(innerWidth / 2, innerHeight * .3, 36, { color: "#f2b554", power: 13 }); setTimeout(fanfare, motion ? 350 : 0);
+      tick(2600, .16); go("cookie"); burst(innerWidth / 2, innerHeight * .3, 36, { color: "#f2b554", power: 13 }); setTimeout(fanfare, 350);
     });
     return;
   }
   app.innerHTML = `<section class="center"><h2>${many ? `${esc(G.names[G.turn])}의 새해` : "나의 새해"}</h2><div class="crack">${COOKIE.replace('class="cookie"', 'class="cookie a"')}${COOKIE.replace('class="cookie"', 'class="cookie b"')}</div>
     <div class="paper">${FORTUNES[l.f]}</div><div class="lucky"><span>행운의 달 <b>${l.m}월</b></span><span>행운의 숫자 <b>${l.n}</b></span><span>행운의 물건 <b>${LUCKY[l.i]}</b></span></div>
-    <div class="row"><button class="ghost" id="re">하나 더 깨기</button><button class="main" id="next">${last ? "새해 운세 모아보기" : `다음은 ${esc(G.names[G.turn + 1])}`}</button></div></section>`;
+    <div class="row"><button class="ghost ib" id="re" title="하나 더 깨기" aria-label="하나 더 깨기">${I.again}</button><button class="main" id="next">${last ? "새해 운세 모아보기" : `다음은 ${esc(G.names[G.turn + 1])}`}</button></div></section>`;
   $("#re").onclick = () => { tick(); G.log[G.turn] = null; go("cookie"); };
   $("#next").onclick = () => { tick(); if (last) go("cend"); else { G.turn++; go("cookie"); } };
 }
